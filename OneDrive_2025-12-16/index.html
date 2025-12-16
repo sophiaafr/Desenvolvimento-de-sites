@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shoppings — Região Sul</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+  <!-- Estilo clean -->
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Poppins", Arial, sans-serif;
+      background-color: #f9fafc;
+      color: #333;
+    }
+
+    header {
+      background: white;
+      padding: 16px 24px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    }
+
+    header h1 {
+      font-size: 20px;
+      margin: 0;
+      font-weight: 600;
+      color: #222;
+    }
+
+    .container {
+      display: flex;
+      height: calc(100vh - 64px);
+    }
+
+    aside {
+      width: 320px;
+      background: #fff;
+      border-right: 1px solid #eee;
+      padding: 16px;
+      overflow-y: auto;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    input, select {
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #ddd;
+      font-size: 14px;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: #4e73df;
+    }
+
+    .shop-card {
+      padding: 10px;
+      margin-bottom: 10px;
+      border: 1px solid #eee;
+      border-radius: 10px;
+      background-color: #fafafa;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .shop-card:hover {
+      background-color: #f1f4f9;
+    }
+
+    #map {
+      flex: 1;
+      height: 100%;
+      width: 100%;
+    }
+
+    /* Painel de detalhes flutuante sobre o mapa */
+.details {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 340px;
+  background: white;
+  padding: 16px;
+  border-radius: 12px;
+  box-shadow: 0 8px 25px rgba(0,0,0,0.25);
+  z-index: 1000; /* <- ESSENCIAL para ficar acima do mapa */
+  max-height: 80vh;
+  overflow-y: auto;
+  display: none;
+  animation: slideIn 0.3s ease;
+}
+
+.details img {
+  width: 100%;
+  border-radius: 8px;
+  margin-bottom: 10px;
+}
+
+.close-btn {
+  background: none;
+  border: none;
+  color: #444;
+  font-size: 18px;
+  float: right;
+  cursor: pointer;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🛍️ Shoppings — Região Sul</h1>
+  </header>
+
+  <div class="container">
+    <aside>
+      <div class="controls">
+        <input id="search" type="text" placeholder="Buscar por nome ou cidade...">
+        <select id="filterCity">
+          <option value="">Todas as cidades</option>
+        </select>
+      </div>
+      <div id="list"></div>
+    </aside>
+    <div id="map"><!-- Painel de detalhes flutuante -->
+        <div id="details" class="details">
+            <button class="close-btn" onclick="closeDetails()">✕</button>
+            <h3 id="d-name"></h3>
+            <p id="d-city"></p>
+            <div id="d-photos"></div>
+            <h4>Lojas</h4>
+            <ul id="d-stores"></ul>
+          </div>
+        </div>
+  </div>
+
+  
+  
+
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    // --- Dados de exemplo ---
+    const shoppings = [
+      {
+        id: 1,
+        name: "Shopping Iguatemi Porto Alegre",
+        city: "Porto Alegre",
+        coords: [-30.0476, -51.2300],
+        photos: ["iguatemi.jpg"],
+        stores: ["Renner", "Zara", "Apple Store", "Riachuelo"]
+      },
+      {
+        id: 2,
+        name: "Shopping Barigui",
+        city: "Curitiba",
+        coords: [-25.4309, -49.2974],
+        photos: ["barigu.jpg"],
+        stores: ["C&A", "Centauro", "Americanas"]
+      },
+      {
+        id: 3,
+        name: "Beiramar Shopping",
+        city: "Florianópolis",
+        coords: [-27.5920, -48.5477],
+        photos: ["beira mar.jpg"],
+        stores: ["Hering", "Adidas", "Livraria Cultura"]
+      },
+      {
+        id: 4,
+        name: "Neumarkt Shopping",
+        city: "Blumenau",
+        coords: [-26.9153, -49.0711],
+        photos: ["neu.jpg"],
+        stores: ["Cafeteria Central", "Cinema", "Lojas locais"]
+      },
+      {
+        id: 5,
+        name: "Royal Plaza Shopping",
+        city: "Londrina",
+        coords: [-23.3045, -51.1692],
+        photos: ["royal.jpg"],
+        stores: ["Moda Jovem", "Cinema Premium"]
+      }
+    ];
+
+    // --- Inicializar mapa ---
+    const map = L.map('map').setView([-27.5, -51.0], 6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    // --- Adicionar marcadores ---
+    shoppings.forEach(shop => {
+      const marker = L.marker(shop.coords).addTo(map).bindPopup(shop.name);
+      marker.on("click", () => openDetails(shop));
+    });
+
+    // --- Preencher filtro de cidades ---
+    const filterCity = document.getElementById("filterCity");
+    const cities = [...new Set(shoppings.map(s => s.city))];
+    cities.forEach(city => {
+      const opt = document.createElement("option");
+      opt.value = city;
+      opt.textContent = city;
+      filterCity.appendChild(opt);
+    });
+
+    // --- Lista lateral ---
+    const listEl = document.getElementById("list");
+    function renderList() {
+      const search = document.getElementById("search").value.toLowerCase();
+      const city = filterCity.value;
+      listEl.innerHTML = "";
+
+      const filtered = shoppings.filter(s => 
+        (!city || s.city === city) &&
+        (s.name.toLowerCase().includes(search) || s.city.toLowerCase().includes(search))
+      );
+
+      filtered.forEach(s => {
+        const div = document.createElement("div");
+        div.className = "shop-card";
+        div.textContent = `${s.name} — ${s.city}`;
+        div.onclick = () => openDetails(s);
+        listEl.appendChild(div);
+      });
+    }
+
+    document.getElementById("search").addEventListener("input", renderList);
+    filterCity.addEventListener("change", renderList);
+    renderList();
+
+    // --- Detalhes ---
+    function openDetails(shop) {
+      document.getElementById("details").style.display = "block";
+      console.log("oi")
+      document.getElementById("d-name").textContent = shop.name;
+      document.getElementById("d-city").textContent = shop.city;
+      const photosDiv = document.getElementById("d-photos");
+      photosDiv.innerHTML = "";
+      shop.photos.forEach(p => {
+        const img = document.createElement("img");
+        img.src = p;
+        photosDiv.appendChild(img);
+      });
+      const storesUl = document.getElementById("d-stores");
+      storesUl.innerHTML = "";
+      shop.stores.forEach(store => {
+        const li = document.createElement("li");
+        li.textContent = store;
+        storesUl.appendChild(li);
+      });
+      map.setView(shop.coords, 13); 
+    }
+
+    function closeDetails() {
+      document.getElementById("details").style.display = "none";
+    }
+  </script>
+</body>
+</html>
